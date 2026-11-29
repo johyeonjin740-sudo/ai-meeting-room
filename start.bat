@@ -28,7 +28,7 @@ if not exist "vendor\sign-in-with-chatgpt-devkit\packages\local\package.json" (
   )
 )
 
-if not exist "node_modules" (
+if not exist "node_modules\\openai\\package.json" (
   echo Installing AI Meeting Room dependencies...
   call npm.cmd install
   if errorlevel 1 (
