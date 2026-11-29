@@ -479,7 +479,7 @@ const server = http.createServer(async (req,res)=>{
       if(!chatgptClient) return send(res,503,{error:chatgptInitError||'ChatGPT 로그인 모듈이 준비되지 않았습니다.'});
       const b=await bodyJson(req);
       try {
-        chatgptSession=await chatgptClient.signIn({newProfile:b.newProfile===true,label:'AI Meeting Room'});
+        chatgptSession=await chatgptClient.signIn({newProfile:b.newProfile===true,reconsent:chatgptSession.status==='connected'&&!chatgptSession.sharing,label:'AI Meeting Room'});
         return send(res,200,{session:chatgptSession,profiles:await chatgptClient.listProfiles()});
       } catch(e) {
         await refreshChatGPTSession();
