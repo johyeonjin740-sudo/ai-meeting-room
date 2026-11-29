@@ -40,6 +40,7 @@ function renderSettings(){
         <p class="muted">OpenAI 공식 Sign in with ChatGPT · API 키 불필요</p>
         ${identity?`<p class="muted">계정: ${esc(identity)}</p>`:''}
         <label class="muted">ChatGPT 모델 ID</label><input id="model-chatgpt" value="${p.model}" autocomplete="off">
+        <button type="button" onclick="saveChatGPTModel()">모델 저장</button>
         <p class="muted">${p.authError?esc(p.authError):'로그인 후 ChatGPT 요금제 사용 권한을 별도로 승인해야 회의에 참가할 수 있습니다.'}</p>
         <div class="setting-actions">
           <button type="button" onclick="connectChatGPT()">${auth==='connected'?'사용 권한 다시 확인':'Continue with ChatGPT'}</button>
@@ -61,6 +62,10 @@ async function connectChatGPT(){
 async function disconnectChatGPT(){
   if(!confirm('이 PC에 저장된 ChatGPT 연결을 해제할까요?'))return;
   try{await api('/api/chatgpt/disconnect',{method:'POST',body:'{}'});await refresh();toast('ChatGPT 연결을 해제했습니다.');}
+  catch(e){toast(e.message);}
+}
+async function saveChatGPTModel(){
+  try{await api('/api/providers',{method:'POST',body:JSON.stringify({id:'chatgpt',model:$('#model-chatgpt').value})});await refresh();toast('ChatGPT 모델 설정을 저장했습니다.');}
   catch(e){toast(e.message);}
 }
 async function refreshProject(){try{const d=await api('/api/project');const p=d.project;$('#projectStatus').textContent=p.connected?'연결됨':'연결 안 됨';$('#projectStatus').classList.toggle('on',!!p.connected);$('#projectInfo').textContent=p.connected?`${p.name} · ${(p.fileCount||0).toLocaleString()}개 파일 · ${(p.bytes/1024/1024).toFixed(1)}MB`:'프로젝트 최대 100,000개 파일 / 1GB · 4MB 분할 업로드';if(p.connected)$('#project').value=p.name}catch(e){}}
