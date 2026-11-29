@@ -56,6 +56,17 @@ async function connectChatGPT(){
   try{
     const result=await api('/api/chatgpt/signin',{method:'POST',body:JSON.stringify({newProfile:false})});
     await refresh();
+    if(result.session?.sharing){
+      try{
+        const catalog=await api('/api/chatgpt/models');
+        const available=catalog.models||[];
+        const current=status.find(x=>x.id==='chatgpt')?.model;
+        if(available.length&&!available.some(x=>x.slug===current)){
+          await api('/api/providers',{method:'POST',body:JSON.stringify({id:'chatgpt',model:available[0].slug})});
+          await refresh();
+        }
+      }catch(modelError){toast('로그인은 연결됐지만 모델 목록 확인에 실패했습니다: '+modelError.message);return;}
+    }
     toast(result.session?.sharing?'ChatGPT 계정과 요금제 사용 권한이 연결됐습니다.':'로그인은 됐지만 요금제 사용 권한은 승인되지 않았습니다.');
   }catch(e){await refresh().catch(()=>{});toast(e.message);}
 }
