@@ -1,0 +1,13 @@
+﻿node_modules/
+data/
+backup-*/
+*.backup-*
+*.zip
+.env
+.env.*
+!.env.example
+*.log
+*.local
+providers.enc
+.local-key
+meetings.json

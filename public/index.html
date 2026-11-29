@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AI 회의실</title><link rel="stylesheet" href="/style.css?v=live4"></head>
+<body><div class="app">
+<aside class="sidebar"><div class="brand"><div class="brandicon">✳</div><div><b>AI 회의실</b><small>MULTI-AGENT WORKSPACE</small></div></div>
+<button class="newbtn" id="newMeeting">＋ 새 회의 시작</button>
+<div class="navlabel">WORKSPACE</div><button class="nav active" data-view="meeting">◫ 회의실</button><button class="nav" data-view="history">◷ 회의 기록</button><button class="nav" data-view="agents">◎ AI 참가자</button><button class="nav" data-view="settings">⚙ 설정</button>
+<div class="sidebottom"><div class="secure">▣ 로컬 우선 보안<br><small>API 키는 이 PC에 암호화 저장</small></div><small>AI MEETING ROOM · v1.0</small></div></aside>
+<main class="main"><header><div><div class="eyebrow">MULTI-AGENT COLLABORATION</div><h1 id="pageTitle">AI 회의실</h1></div><div class="headerRight"><span class="localpill"><i></i> 이 PC에서 실행 중</span><button class="iconbtn" id="settingsQuick" title="설정">⚙</button></div></header>
+<section id="meetingView" class="view">
+<div class="intro"><div><h2>무엇을 함께 논의할까요?</h2><p>여러 AI가 실시간으로 토론합니다. 회의는 직접 종료할 때까지 유지됩니다.</p></div><span class="tag">사용자 승인 전 코드 변경 없음</span></div>
+<div class="compose panel"><label>프로젝트 / 주제</label><input id="project" placeholder="예: 테니스 영상 분석 앱" value="새 프로젝트"><div class="split"><div class="field"><label>회의 제목</label><input id="title" placeholder="회의 주제를 입력하면 자동으로 제목을 설정합니다"></div></div>
+<div class="projectconnect panel"><div class="agenthead"><div><b>프로젝트 전체 소스 연결</b><p class="muted">Android Studio 프로젝트 전체의 텍스트 소스를 분할 업로드해 이 PC에 저장합니다. AI는 안건과 관련된 파일을 검색해 분석합니다.</p></div><span id="projectStatus" class="status">연결 안 됨</span></div><input id="projectFolder" type="file" webkitdirectory directory multiple><div class="composefoot"><small id="projectInfo" class="hint">최대 100,000개 파일 / 1GB · 소스와 바이너리 보관 · 캐시와 비밀 설정은 제외</small><button type="button" id="connectProject">프로젝트 연결</button><button type="button" id="disconnectProject" class="textbtn">연결 해제</button></div></div>
+<label>회의 안건</label><textarea id="prompt" rows="5" placeholder="예: 테니스 영상에서 빠르게 움직이는 공을 놓치지 않고 추적하려면 어떤 모델 조합과 추적 구조가 좋을까?"></textarea>
+<div class="composefoot"><div class="participants" id="participantChips"></div><button class="primary" id="startMeeting">회의 시작 <span>→</span></button></div><p class="hint">연결된 AI만 호출됩니다. Cloudflare 무료 할당량 초과 시 요청이 실패합니다. NVIDIA·Gemini 등은 제공사의 무료 한도와 정책을 따릅니다.</p></div>
+<div id="meetingResults" class="results hidden"></div>
+<div class="empty panel" id="emptyState"><div class="emptyicon">✳</div><b>회의를 시작하면 실시간 발언이 여기에 표시됩니다.</b><p>AI들이 각자 분석한 뒤 서로의 의견을 읽고 검토합니다.</p><button class="textbtn" data-goto="settings">먼저 AI 연결하기 →</button></div>
+</section>
+<section id="historyView" class="view hidden"><div class="intro"><div><h2>지난 회의</h2><p>이 PC에 저장된 회의 기록입니다.</p></div></div><div id="historyList" class="panel"></div></section>
+<section id="agentsView" class="view hidden"><div class="intro"><div><h2>AI 참가자</h2><p>각 AI의 전문 역할과 연결 상태를 확인하세요.</p></div></div><div id="agentList" class="agentgrid"></div></section>
+<section id="settingsView" class="view hidden"><div class="intro"><div><h2>AI 연결 설정</h2><p>Cloudflare GLM, NVIDIA Nemotron, Gemini, OpenRouter를 연결할 수 있습니다.</p></div></div><div class="notice"><b>보안 안내</b><p>API 키는 브라우저에 보관하지 않고 로컬 Node 서버에서 암호화해 이 PC의 data 폴더에 저장합니다. 이 PC의 사용자 계정을 보호하고 data 폴더를 타인과 공유하지 마세요. Cloudflare Workers AI 무료 할당량 초과 시 요청은 실패하며 자동 유료 전환은 하지 않습니다. NVIDIA 및 Gemini는 제공사의 무료 Endpoint/사용량 제한을 따릅니다. 이 앱은 결제 플랜을 변경하지 않습니다.</p></div><div id="providerSettings" class="settingsgrid"></div></section>
+</main></div><div id="toast" class="toast"></div><script src="/app.js?v=live4"></script></body></html>

@@ -1,0 +1,8 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AI 회의 채팅 · LIVE</title><link rel="stylesheet" href="/chat.css?v=live3"></head>
+<body>
+<header class="chat-header"><div class="brand"><span class="brand-mark">✳</span><div><b>AI 회의 채팅</b><small>LIVE SIDE WINDOW</small></div></div><div class="header-status"><span id="liveState" class="state waiting">연결 대기</span><button id="reloadSync" class="small-btn" type="button" title="회의 내용 다시 동기화">↻ 동기화</button></div></header>
+<main class="chat-main"><section class="meeting-info"><b id="meetingTitle">실시간 회의를 기다리는 중</b><span id="meetingProject">메인 회의창에서 회의를 시작해 주세요.</span></section><div id="livePhase" class="phase">메인 회의창과 연결하는 중…</div><section id="liveFeed" class="feed" aria-live="polite"></section></main>
+<form id="chatComposer" class="composer"><div class="composer-top"><b>회의에 참여하기</b><span id="sendHint">이 창에서 보낸 발언은 메인 회의창에도 표시됩니다.</span></div><div class="composer-row"><select id="chatTarget" aria-label="발언 대상"><option value="all">전체 AI에게</option></select><textarea id="chatText" rows="2" maxlength="5000" placeholder="AI 토론 중간에 의견을 입력하세요…" disabled></textarea><button id="chatSend" type="submit" disabled>보내기</button></div></form>
+<div id="toast" class="toast" role="status"></div><script src="/chat.js?v=live3"></script>
+</body></html>
