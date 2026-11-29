@@ -502,6 +502,12 @@ const server = http.createServer(async (req,res)=>{
     if (req.method==='POST' && url.pathname==='/api/providers') {
       const b=await bodyJson(req), current=readProviders();
       if (!PROVIDERS[b.id]) return send(res,400,{error:'지원하지 않는 AI입니다.'});
+      if (b.id==='chatgpt') {
+        const model=String(b.model||PROVIDERS.chatgpt.defaultModel).trim();
+        if (!model || model.length>200) return send(res,400,{error:'올바른 ChatGPT 모델 ID를 입력해 주세요.'});
+        current.chatgpt={model}; saveProviders(current);
+        return send(res,200,{providers:safeProviderStatus()});
+      }
       const previous=current[b.id]||{};
       const key=String(b.key||'').trim()||previous.key||'';
       const model=String(b.model||PROVIDERS[b.id].defaultModel).trim();
