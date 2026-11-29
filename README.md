@@ -57,3 +57,49 @@ Windows PC에서 실행하는 멀티 AI 회의실 MVP입니다.
 - 기본 모델 ID: `openrouter/free` (OpenRouter가 사용 가능한 무료 모델을 자동 선택)
 - 무료 모델은 요청 수와 제공자별 가용성 제한이 있습니다. 현재 Free 계정 기준 무료 모델 호출은 일일 50회 제한이며, 정책은 변경될 수 있습니다. 유료 모델 ID를 직접 넣지 마세요.
 - DeepSeek 참가자는 제거했으며, 기존 `data/providers.enc`에 남아 있던 DeepSeek 키 설정은 서버 시작 시 삭제됩니다. 다른 AI 연결 정보는 유지됩니다.
+
+
+## ChatGPT account connection (personal, local use)
+
+This project integrates OpenAI's official [Sign in with ChatGPT DevKit](https://github.com/openai/sign-in-with-chatgpt-devkit) as a Git submodule. The integration is intended for personal, noncommercial development and experimentation on the user's own Windows PC.
+
+### First-time setup on Windows
+
+Requirements: Windows 10/11, Node.js 22.12 or later, Git with submodule support, and PowerShell.
+
+Clone the repository including its pinned DevKit revision:
+
+```powershell
+git clone --recurse-submodules https://github.com/johyeonjin740-sudo/ai-meeting-room.git
+cd ai-meeting-room
+npm install
+npm start
+```
+
+If you already cloned the repository without submodules:
+
+```powershell
+git submodule update --init --recursive
+npm install
+npm start
+```
+
+The `prestart` script builds the DevKit's local Node SDK before the meeting-room server starts. The browser opens only after you choose **Continue with ChatGPT** in Settings.
+
+### Credential handling
+
+- OAuth and ChatGPT Responses requests run in the local Node.js server, not in browser JavaScript.
+- On Windows, the DevKit's encrypted credential store uses Windows DPAPI scoped to the current Windows user account.
+- The OAuth callback binds to loopback; the app does not expose a public sign-in endpoint.
+- The ChatGPT access and refresh tokens are never returned by the app's HTTP API or rendered in the UI.
+- Keep the local `data/chatgpt-auth` directory private. Do not commit or share the `data` directory.
+
+### ChatGPT plan access
+
+Signing in and permission to use ChatGPT plan usage are separate. The app only includes ChatGPT as a meeting participant when the OAuth grant includes `chatgpt.tokens.use.direct`. If that permission is not granted or the account is not eligible, the ChatGPT participant remains unavailable; the app does not silently switch to a paid API key or another billing method. Check [ChatGPT usage and connected apps](https://chatgpt.com/settings/usage) to manage access.
+
+OpenAI currently documents ChatGPT plan usage for eligible Plus and Pro users in open-source local apps. Actual model availability, usage limits, and eligibility are controlled by OpenAI and the signed-in account.
+
+### License notice
+
+The OpenAI DevKit submodule is distributed under the [Sign-in with ChatGPT DevKit Noncommercial License v1.0](https://github.com/openai/sign-in-with-chatgpt-devkit/blob/main/LICENSE). This integration is for personal learning, experimentation, and development only. Do not use it for a business, employer, client, commercial product, or paid service without the required separate permission. The DevKit license and third-party notices remain in the submodule.
