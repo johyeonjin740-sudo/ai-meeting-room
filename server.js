@@ -4,6 +4,8 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { URL } = require('node:url');
 const readline = require('node:readline');
+const { spawn } = require('node:child_process');
+const { createWindowsDpapiEncryption } = require('./chatgpt-windows-dpapi');
 
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
@@ -20,6 +22,10 @@ const PROJECT_INDEX = path.join(PROJECT_DIR, '.search-index.jsonl');
 const MAX_PROJECT_FILES = 100000;
 const MAX_PROJECT_BYTES = 1_000_000_000;
 const MAX_IMPORT_CHUNK_BYTES = 1_500_000;
+const CHATGPT_AUTH_DIR = path.join(DATA, 'chatgpt-auth');
+let chatgptClient = null;
+let chatgptSession = { status: 'disconnected', sharing: false };
+let chatgptInitError = '';
 
 function getMasterKey() {
   if (!fs.existsSync(KEY_FILE)) fs.writeFileSync(KEY_FILE, crypto.randomBytes(32));
@@ -56,18 +62,20 @@ function readMeetings() {
 function saveMeetings(m) { fs.writeFileSync(MEETINGS_FILE, JSON.stringify(m, null, 2)); }
 
 const PROVIDERS = {
-  openai: { label:'ChatGPT / OpenAI', endpoint:'https://api.openai.com/v1/chat/completions', defaultModel:'gpt-4.1-mini' },
+  openai: { label:'OpenAI API', endpoint:'https://api.openai.com/v1/chat/completions', defaultModel:'gpt-4.1-mini' },
   cloudflare: { label:'Cloudflare GLM-4.7-Flash', defaultModel:'@cf/zai-org/glm-4.7-flash' },
   nvidia: { label:'NVIDIA Nemotron 3.5 Super', endpoint:'https://integrate.api.nvidia.com/v1/chat/completions', defaultModel:'nvidia/nemotron-3.5-super-vl-120b-a12b' },
   gemini: { label:'Gemini', endpoint:'https://generativelanguage.googleapis.com/v1beta/models', defaultModel:'gemini-2.5-flash' },
-  openrouter: { label:'OpenRouter (무료 모델)', endpoint:'https://openrouter.ai/api/v1/chat/completions', defaultModel:'openrouter/free' }
+  openrouter: { label:'OpenRouter (무료 모델)', endpoint:'https://openrouter.ai/api/v1/chat/completions', defaultModel:'openrouter/free' },
+  chatgpt: { label:'ChatGPT 계정', endpoint:'', defaultModel:'gpt-5.5' }
 };
 const ROLES = {
   openai:'총괄 조정 및 최종 결론',
   cloudflare:'빠른 설계 검토 및 대안 탐색',
   nvidia:'심층 추론 및 코드 검증',
   gemini:'기술 조사 및 대안 탐색',
-  openrouter:'독립 검증 및 반론'
+  openrouter:'독립 검증 및 반론',
+  chatgpt:'ChatGPT 계정 기반 분석 및 종합 의견'
 };
 
 async function callProvider(id, key, model, messages, system, config={}) {
@@ -220,9 +228,46 @@ async function buildProjectContext(meta, prompt) {
   const fileIndex = selected.slice(0, 45).map(x => x.path).join('\n');
   return `\n\n[로컬 프로젝트 인덱스: ${meta.name}; 전체 ${meta.files.length}개 텍스트 파일, ${Math.round((meta.bytes||0)/1024/1024)}MB]\n[요청 관련 파일 후보]\n${fileIndex}\n[선택 코드 내용]${chunks.join('\n')}\n[프로젝트 발췌 끝]`;
 }
+function isProviderConnected(id, configs=readProviders()) {
+  if (id==='chatgpt') return chatgptSession.status==='connected' && chatgptSession.sharing===true;
+  return id==='cloudflare'?!!(configs[id]?.key&&configs[id]?.accountId):!!configs[id]?.key;
+}
 function safeProviderStatus() {
   const p=readProviders();
-  return Object.keys(PROVIDERS).map(id=>({id,label:PROVIDERS[id].label,model:p[id]?.model||PROVIDERS[id].defaultModel,connected:id==='cloudflare'?!!(p[id]?.key&&p[id]?.accountId):!!p[id]?.key,role:ROLES[id],accountIdSet:!!p[id]?.accountId}));
+  return Object.keys(PROVIDERS).map(id=>({
+    id,label:PROVIDERS[id].label,model:p[id]?.model||PROVIDERS[id].defaultModel,
+    connected:isProviderConnected(id,p),role:ROLES[id],
+    accountIdSet:!!p[id]?.accountId,
+    ...(id==='chatgpt'?{authStatus:chatgptSession.status,sharing:!!chatgptSession.sharing,identity:chatgptSession.identity||null,authError:chatgptSession.error?.message||chatgptInitError||''}:{})
+  }));
+}
+async function initializeChatGPT() {
+  try {
+    if (process.platform!=='win32') throw new Error('ChatGPT 계정 연결은 현재 Windows 로컬 실행 환경에서만 지원합니다.');
+    const sdk = await import('./vendor/sign-in-with-chatgpt-devkit/packages/local/dist/index.js');
+    chatgptClient = sdk.createChatGPT({
+      appName:'AI Meeting Room',
+      appId:'ai-meeting-room',
+      redirectPort:0,
+      storageDir:CHATGPT_AUTH_DIR,
+      credentialEncryption:createWindowsDpapiEncryption(),
+      openBrowser:async rawUrl=>{
+        const target=new URL(rawUrl);
+        if(target.origin!=='https://auth.openai.com') throw new Error('허용되지 않은 ChatGPT 로그인 주소입니다.');
+        const child=spawn('rundll32.exe',['url.dll,FileProtocolHandler',target.href],{detached:true,stdio:'ignore',windowsHide:true});
+        child.unref();
+      }
+    });
+    chatgptSession=await chatgptClient.getSession();
+    chatgptClient.subscribe(state=>{chatgptSession=state;});
+  } catch(e) {
+    chatgptInitError=e.message||'ChatGPT 로그인 모듈을 초기화하지 못했습니다.';
+    console.warn('ChatGPT 초기화 오류:',chatgptInitError);
+  }
+}
+async function refreshChatGPTSession() {
+  if(chatgptClient) chatgptSession=await chatgptClient.getSession();
+  return chatgptSession;
 }
 
 
@@ -269,6 +314,15 @@ async function streamProvider(id, config, messages, system, onDelta, controller)
   const p = PROVIDERS[id];
   if (!p) throw new Error('지원하지 않는 AI입니다.');
   const timeout = AbortSignal.timeout(180000);
+  if(id==='chatgpt') {
+    if(!chatgptClient) throw new Error(chatgptInitError||'ChatGPT 로그인 모듈이 준비되지 않았습니다.');
+    const session=await refreshChatGPTSession();
+    if(session.status!=='connected') throw new Error('ChatGPT 계정 로그인이 필요합니다.');
+    if(!session.sharing) throw new Error('로그인은 완료됐지만 ChatGPT 요금제 사용 권한이 승인되지 않았습니다. 설정에서 사용 권한을 다시 승인해 주세요.');
+    let full='';
+    const result=await chatgptClient.streamResponse({model:config.model||p.defaultModel,input:[...messages.filter(m=>m.role!=='system').map(m=>({role:m.role==='assistant'?'assistant':'user',content:m.content}))],instructions:system,signal:controller.signal,onDelta:delta=>{full+=delta;onDelta(delta);}});
+    return result.text||full;
+  }
   const signal = AbortSignal.any ? AbortSignal.any([timeout, controller.signal]) : controller.signal;
   let endpoint, body, headers={'content-type':'application/json'}, parseGemini=false;
   const allMessages=[{role:'system',content:system},...messages];
@@ -417,6 +471,32 @@ async function runLiveMeeting(session) {
 const server = http.createServer(async (req,res)=>{
   const url = new URL(req.url, `http://${req.headers.host||'localhost'}`);
   try {
+    if (req.method==='GET' && url.pathname==='/api/chatgpt') {
+      await refreshChatGPTSession();
+      return send(res,200,{session:chatgptSession,initError:chatgptInitError,usageUrl:'https://chatgpt.com/settings/usage'});
+    }
+    if (req.method==='POST' && url.pathname==='/api/chatgpt/signin') {
+      if(!chatgptClient) return send(res,503,{error:chatgptInitError||'ChatGPT 로그인 모듈이 준비되지 않았습니다.'});
+      const b=await bodyJson(req);
+      try {
+        chatgptSession=await chatgptClient.signIn({newProfile:b.newProfile===true,label:'AI Meeting Room'});
+        return send(res,200,{session:chatgptSession,profiles:await chatgptClient.listProfiles()});
+      } catch(e) {
+        await refreshChatGPTSession();
+        return send(res,400,{error:e.message||'ChatGPT 로그인에 실패했습니다.',session:chatgptSession});
+      }
+    }
+    if (req.method==='POST' && url.pathname==='/api/chatgpt/disconnect') {
+      if(!chatgptClient) return send(res,503,{error:chatgptInitError||'ChatGPT 로그인 모듈이 준비되지 않았습니다.'});
+      try { await chatgptClient.disconnect(); } finally { await refreshChatGPTSession(); }
+      return send(res,200,{session:chatgptSession});
+    }
+    if (req.method==='GET' && url.pathname==='/api/chatgpt/models') {
+      if(!chatgptClient) return send(res,503,{error:chatgptInitError||'ChatGPT 로그인 모듈이 준비되지 않았습니다.'});
+      await refreshChatGPTSession();
+      if(chatgptSession.status!=='connected'||!chatgptSession.sharing) return send(res,403,{error:'ChatGPT 요금제 사용 권한이 필요합니다.'});
+      return send(res,200,{models:await chatgptClient.listModels()});
+    }
     if (req.method==='GET' && url.pathname==='/api/status') return send(res,200,{providers:safeProviderStatus(),meetings:readMeetings().map(m=>({id:m.id,title:m.title,createdAt:m.createdAt,project:m.project,stage:m.stage,participants:m.participants}))});
     if (req.method==='GET' && url.pathname==='/api/meetings') return send(res,200,{meetings:readMeetings()});
     if (req.method==='POST' && url.pathname==='/api/providers') {
@@ -582,8 +662,8 @@ const server = http.createServer(async (req,res)=>{
       const b=await bodyJson(req); const prompt=String(b.prompt||'').trim();
       if (!prompt) return send(res,400,{error:'회의 주제를 입력해 주세요.'});
       const configs=readProviders();
-      const participants=(Array.isArray(b.participants)?b.participants:[]).filter(id=>PROVIDERS[id]&&configs[id]?.key);
-      if (!participants.length) return send(res,400,{error:'연결된 AI가 없습니다. 설정에서 API 키를 등록해 주세요.'});
+      const participants=(Array.isArray(b.participants)?b.participants:[]).filter(id=>PROVIDERS[id]&&isProviderConnected(id,configs));
+      if (!participants.length) return send(res,400,{error:'연결된 AI가 없습니다. 설정에서 AI 계정을 연결해 주세요.'});
       const project=String(b.project||'일반 회의').slice(0,100); const title=String(b.title||prompt.slice(0,48)).slice(0,100);
       let projectContext='';
       if (fs.existsSync(PROJECT_META)) { try { const meta=JSON.parse(fs.readFileSync(PROJECT_META,'utf8')); projectContext=await buildProjectContext(meta,prompt); } catch(e) { console.warn('프로젝트 참고자료 생략:',e.message); } }
@@ -747,4 +827,4 @@ const server = http.createServer(async (req,res)=>{
     return send(res,404,{error:'Not found'});
   } catch(e) { return send(res,500,{error:e.message||'서버 오류'}); }
 });
-server.listen(PORT,'127.0.0.1',()=>console.log(`AI 회의실 실행 중: http://localhost:${PORT}`));
+initializeChatGPT().finally(()=>server.listen(PORT,'127.0.0.1',()=>console.log(`AI 회의실 실행 중: http://localhost:${PORT}`)));
