@@ -1,6 +1,6 @@
 const $=s=>document.querySelector(s);
-const names={openai:'ChatGPT / OpenAI',cloudflare:'Cloudflare GLM-4.7-Flash',nvidia:'NVIDIA Nemotron 3.5 Super',gemini:'Gemini',openrouter:'OpenRouter (무료 모델)'};
-const roles={openai:'총괄 조정 및 최종 결론',cloudflare:'빠른 설계 검토 및 대안 탐색',nvidia:'심층 추론 및 코드 검증',gemini:'기술 조사 및 대안 탐색',openrouter:'독립 검증 및 반론'};
+const names={openai:'OpenAI API',cloudflare:'Cloudflare GLM-4.7-Flash',nvidia:'NVIDIA Nemotron 3.5 Super',gemini:'Gemini',openrouter:'OpenRouter (무료 모델)'};
+const roles={openai:'총괄 조정 및 최종 결론',cloudflare:'빠른 설계 검토 및 대안 탐색',nvidia:'심층 추론 및 코드 검증',gemini:'기술 조사 및 대안 탐색',openrouter:'독립 검증 및 반론',chatgpt:'ChatGPT 계정으로 직접 연결'};
 let status=[],history=[];
 let activeMeetingId = null;
 let liveMeta = null;
@@ -29,7 +29,56 @@ async function api(url,opt={}){const r=await fetch(url,{headers:{'content-type':
 async function refresh(){const d=await api('/api/status');status=d.providers;history=d.meetings;renderChips();renderAgents();renderSettings();renderHistory();await refreshProject()}
 function renderChips(){$('#participantChips').innerHTML=status.map(p=>`<span class="chip ${p.connected?'on':''}">${p.connected?'●':'○'} ${names[p.id]}</span>`).join('')}
 function renderAgents(){$('#agentList').innerHTML=status.map(p=>`<div class="agent"><div class="agenthead"><h3>${names[p.id]}</h3><span class="status ${p.connected?'on':''}">${p.connected?'연결됨':'연결 필요'}</span></div><p class="muted">${roles[p.id]}</p><p class="muted">모델: ${p.model}</p></div>`).join('')}
-function renderSettings(){$('#providerSettings').innerHTML=status.map(p=>{const cloud=p.id==='cloudflare';return `<div class="setting"><div class="agenthead"><b>${names[p.id]}</b><span class="status ${p.connected?'on':''}">${p.connected?'연결됨':'미연결'}</span></div><p class="muted">${roles[p.id]}</p><label class="muted">모델 ID</label><input id="model-${p.id}" value="${p.model}" autocomplete="off">${cloud?`<label class="muted">Cloudflare Account ID</label><input id="account-${p.id}" placeholder="Account ID 입력" autocomplete="off"><label class="muted">Workers AI API Token</label><input id="key-${p.id}" type="password" placeholder="${p.connected?'새 토큰 입력 시 교체':'API 토큰 붙여넣기'}" autocomplete="new-password">`:`<label class="muted">API 키 ${p.connected?'(새 키 입력 시 교체)':''}</label><input id="key-${p.id}" type="password" placeholder="${p.connected?'저장된 키는 다시 표시되지 않습니다':'API 키 붙여넣기'}" autocomplete="new-password">`}<button onclick="saveProvider('${p.id}')">안전하게 저장</button></div>`}).join('')}
+function renderSettings(){
+  $('#providerSettings').innerHTML=status.map(p=>{
+    if(p.id==='chatgpt'){
+      const connected=p.connected, auth=p.authStatus||'disconnected';
+      const identity=p.identity?.email||p.identity?.name||'';
+      const stateLabel=connected?'요금제 사용 가능':auth==='connected'?'로그인됨 · 사용 권한 미승인':auth==='connecting'?'로그인 진행 중':'로그인 필요';
+      return `<div class="setting chatgpt-setting">
+        <div class="agenthead"><b>ChatGPT 계정 연결</b><span class="status ${connected?'on':''}">${stateLabel}</span></div>
+        <p class="muted">OpenAI 공식 Sign in with ChatGPT · API 키 불필요</p>
+        ${identity?`<p class="muted">계정: ${esc(identity)}</p>`:''}
+        <label class="muted">ChatGPT 모델 ID</label><input id="model-chatgpt" value="${p.model}" autocomplete="off">
+        <button type="button" onclick="saveChatGPTModel()">모델 저장</button>
+        <p class="muted">${p.authError?esc(p.authError):'로그인 후 ChatGPT 요금제 사용 권한을 별도로 승인해야 회의에 참가할 수 있습니다.'}</p>
+        <div class="setting-actions">
+          <button type="button" onclick="connectChatGPT()">${auth==='connected'?'사용 권한 다시 확인':'Continue with ChatGPT'}</button>
+          ${auth==='connected'?'<button type="button" class="secondary" onclick="disconnectChatGPT()">연결 해제</button>':''}
+          <a href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener">사용량 및 앱 권한 관리</a>
+        </div></div>`;
+    }
+    const cloud=p.id==='cloudflare';
+    return `<div class="setting"><div class="agenthead"><b>${names[p.id]}</b><span class="status ${p.connected?'on':''}">${p.connected?'연결됨':'미연결'}</span></div><p class="muted">${roles[p.id]}</p><label class="muted">모델 ID</label><input id="model-${p.id}" value="${p.model}" autocomplete="off">${cloud?`<label class="muted">Cloudflare Account ID</label><input id="account-${p.id}" placeholder="Account ID 입력" autocomplete="off"><label class="muted">Workers AI API Token</label><input id="key-${p.id}" type="password" placeholder="${p.connected?'새 토큰 입력 시 교체':'API 토큰 붙여넣기'}" autocomplete="new-password">`:`<label class="muted">API 키 ${p.connected?'(새 키 입력 시 교체)':''}</label><input id="key-${p.id}" type="password" placeholder="${p.connected?'저장된 키는 다시 표시되지 않습니다':'API 키 붙여넣기'}" autocomplete="new-password">`}<button onclick="saveProvider('${p.id}')">안전하게 저장</button></div>`;
+  }).join('');
+}
+async function connectChatGPT(){
+  try{
+    const result=await api('/api/chatgpt/signin',{method:'POST',body:JSON.stringify({newProfile:false})});
+    await refresh();
+    if(result.session?.sharing){
+      try{
+        const catalog=await api('/api/chatgpt/models');
+        const available=catalog.models||[];
+        const current=status.find(x=>x.id==='chatgpt')?.model;
+        if(available.length&&!available.some(x=>x.slug===current)){
+          await api('/api/providers',{method:'POST',body:JSON.stringify({id:'chatgpt',model:available[0].slug})});
+          await refresh();
+        }
+      }catch(modelError){toast('로그인은 연결됐지만 모델 목록 확인에 실패했습니다: '+modelError.message);return;}
+    }
+    toast(result.session?.sharing?'ChatGPT 계정과 요금제 사용 권한이 연결됐습니다.':'로그인은 됐지만 요금제 사용 권한은 승인되지 않았습니다.');
+  }catch(e){await refresh().catch(()=>{});toast(e.message);}
+}
+async function disconnectChatGPT(){
+  if(!confirm('이 PC에 저장된 ChatGPT 연결을 해제할까요?'))return;
+  try{await api('/api/chatgpt/disconnect',{method:'POST',body:'{}'});await refresh();toast('ChatGPT 연결을 해제했습니다.');}
+  catch(e){toast(e.message);}
+}
+async function saveChatGPTModel(){
+  try{await api('/api/providers',{method:'POST',body:JSON.stringify({id:'chatgpt',model:$('#model-chatgpt').value})});await refresh();toast('ChatGPT 모델 설정을 저장했습니다.');}
+  catch(e){toast(e.message);}
+}
 async function refreshProject(){try{const d=await api('/api/project');const p=d.project;$('#projectStatus').textContent=p.connected?'연결됨':'연결 안 됨';$('#projectStatus').classList.toggle('on',!!p.connected);$('#projectInfo').textContent=p.connected?`${p.name} · ${(p.fileCount||0).toLocaleString()}개 파일 · ${(p.bytes/1024/1024).toFixed(1)}MB`:'프로젝트 최대 100,000개 파일 / 1GB · 4MB 분할 업로드';if(p.connected)$('#project').value=p.name}catch(e){}}
 async function connectProject(){
   const selected=[...($('#projectFolder').files||[])];
